@@ -1,5 +1,6 @@
 from .nodes.load_lora_url_node import LoadLoraByUrlOrPath
 from .nodes.load_video_lora_url_node import LoadVideoLoraByUrlOrPath, LoadVideoLoraByUrlOrPathSelect
+from .nodes.load_h3_lora_url_node import LoadH3LoraByUrlOrPath
 from .nodes.load_upscale_model_url_node import LoadUpscaleModelByUrlOrPath
 from .nodes.gemini_image2_genai_node import GeminiImage2GenAI
 from .nodes.openrouter_gemini_image_node import OpenRouterGeminiImage
@@ -15,6 +16,7 @@ NODE_CLASS_MAPPINGS = {
     "LoadLoraFromUrlOrPath": LoadLoraByUrlOrPath,
     "LoadVideoLoraFromUrlOrPath": LoadVideoLoraByUrlOrPath,
     "LoadVideoLoraFromUrlOrPathSelect": LoadVideoLoraByUrlOrPathSelect,
+    "LoadH3LoraFromUrlOrPath": LoadH3LoraByUrlOrPath,
     "LoadUpscaleModelFromUrlOrPath": LoadUpscaleModelByUrlOrPath,
     "GeminiImage2GenAI": GeminiImage2GenAI,
     "OpenRouterGeminiImage": OpenRouterGeminiImage,
@@ -31,6 +33,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "LoadLoraFromUrlOrPath": "Load LoRA (URL/Path) to Stack",
     "LoadVideoLoraFromUrlOrPath": "Load Video LoRA (URL/Path) & Apply",
     "LoadVideoLoraFromUrlOrPathSelect": "Load Video LoRA (URL/Path) Wan",
+    "LoadH3LoraFromUrlOrPath": "Load H3 LoRA (URL/Path)",
     "LoadUpscaleModelFromUrlOrPath": "Load Upscale Model (URL/Path)",
     "GeminiImage2GenAI": "Nano Banana Pro (Google Gemini Image - Python)",
     "OpenRouterGeminiImage": "Nano Banana Pro (OpenRouter Gemini Image)",
