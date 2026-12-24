@@ -1,10 +1,10 @@
 import math
 import os
+import time
 import requests
 from io import BytesIO
 import folder_paths
 import cv2
-import numpy as np
 import torch
 import av
 from comfy.comfy_types import ComfyNodeABC
@@ -13,7 +13,7 @@ from comfy.comfy_types import ComfyNodeABC
 def load_video(video_source):
     if video_source.startswith('http'):
         print(f"Downloading video from: {video_source}")
-        response = requests.get(video_source)
+        response = requests.get(video_source, timeout=(10, 120))  # (connect, read) in seconds
         response.raise_for_status()
 
         # Get filename from URL, removing query parameters
@@ -75,6 +75,8 @@ class LoadVideoByUrlOrPath(ComfyNodeABC):
 
         If duration > 0, only frames whose timestamp is before `duration` seconds are
         kept (same cutoff as the built-in Trim Video node, which always starts at 0s)."""
+        from comfy.model_management import throw_exception_if_processing_interrupted
+
         video_cap = cv2.VideoCapture(video_path)
         if not video_cap.isOpened():
             raise ValueError(f"Could not open video file: {video_path}")
@@ -90,31 +92,48 @@ class LoadVideoByUrlOrPath(ComfyNodeABC):
         if duration and fps and fps > 0:
             max_frames = int(math.ceil(duration * fps - 1e-9))
 
-        frames = []
+        # Frames are written straight into one tensor. Collecting them in a list and
+        # stacking needs twice the RAM, and on hosts with fragmented memory numpy's
+        # huge page requests for such big arrays can take many minutes.
+        if total_frames > 0:
+            capacity = min(total_frames, max_frames) if max_frames is not None else total_frames
+        else:
+            capacity = 64
+        frames_tensor = None
+        frame = None
+        rgb = None
         frame_count = 0
+        start = time.monotonic()
 
-        while True:
-            if max_frames is not None and frame_count >= max_frames:
-                break
+        try:
+            while max_frames is None or frame_count < max_frames:
+                throw_exception_if_processing_interrupted()
 
-            ret, frame = video_cap.read()
-            if not ret:
-                break
+                # Passing the previous arrays reuses their memory
+                ret, frame = video_cap.read(frame)
+                if not ret:
+                    break
+                # Convert BGR to RGB (opencv loads as BGR)
+                rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB, dst=rgb)
 
-            # Convert BGR to RGB (opencv loads as BGR)
-            frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            # Convert to float32 and normalize to [0,1] range
-            frame = np.array(frame, dtype=np.float32) / 255.0
-            frames.append(frame)
-            frame_count += 1
+                if frames_tensor is None:
+                    frames_tensor = torch.empty((max(1, capacity), *rgb.shape), dtype=torch.float32)
+                elif frame_count == frames_tensor.shape[0]:
+                    # The file has more frames than its header says
+                    frames_tensor = torch.cat((frames_tensor, torch.empty_like(frames_tensor)))
 
-        video_cap.release()
+                # Convert to float32 and normalize to [0,1] range
+                frames_tensor[frame_count].copy_(torch.from_numpy(rgb)).div_(255.0)
+                frame_count += 1
+        finally:
+            video_cap.release()
 
-        if len(frames) == 0:
+        if frame_count == 0:
             raise ValueError(f"No frames extracted from video: {video_path}")
 
-        # Convert to torch tensor with shape [num_frames, height, width, channels]
-        frames_tensor = torch.from_numpy(np.stack(frames))
+        # Shape [num_frames, height, width, channels]
+        frames_tensor = frames_tensor[:frame_count]
+        print(f"Loaded {frame_count} video frames in {time.monotonic() - start:.1f}s")
 
         meta = {
             "fps": float(fps),
